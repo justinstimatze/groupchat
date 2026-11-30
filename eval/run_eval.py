@@ -56,20 +56,40 @@ def _cache_set(model, prompt, pick):
     tmp.rename(p)
 
 
+DEFAULT_MODEL = "claude-haiku-5-5"
+
+
+def _request_kwargs(model, max_tokens):
+    """Per-model request shape. Claude 5.x models think by default (thinking draws on
+    max_tokens) and count the same text as about 30% more tokens, so they get a scaled
+    cap plus room to think. Thinking is left at the model default: on Haiku 5.5 two
+    thinking-on runs scored 45% and 39% strict P@1 and a thinking-off run 39%, so at
+    38 cases the setting is inside run-to-run noise."""
+    if "-4-" in model or not model.startswith("claude-"):
+        # No temperature: the current API version rejects sampling parameters for
+        # every model ("temperature: Extra inputs are not permitted"), and SDK 2.x
+        # dropped the argument. The disk cache is what pins each pick.
+        return {"max_tokens": max_tokens}
+    return {"max_tokens": -(-max_tokens * 13 // 10) + 4096}
+
+
 def _api_call(client, model, prompt, max_tokens=20):
-    """Call API with disk cache — temperature=0 results are deterministic."""
+    """Call API with disk cache. Cached by model and prompt; 5.x models can't be
+    pinned to temperature 0, so a cached pick is one sample, not the only answer."""
     cached = _cache_get(model, prompt)
     if cached is not None:
         return cached
     msg = client.messages.create(
         model=model,
-        max_tokens=max_tokens,
-        temperature=0,
         messages=[{"role": "user", "content": prompt}],
+        **_request_kwargs(model, max_tokens),
     )
-    if not msg.content or not hasattr(msg.content[0], "text"):
+    if msg.stop_reason == "refusal":
+        raise ValueError(f"model declined: {getattr(msg, 'stop_details', None)!r}")
+    text = "".join(b.text for b in msg.content if b.type == "text")
+    if not text.strip():
         raise ValueError(f"unexpected API response: {msg.content!r}")
-    pick = msg.content[0].text.strip().split("\n")[0].strip()
+    pick = text.strip().split("\n")[0].strip()
     _cache_set(model, prompt, pick)
     return pick
 
@@ -265,7 +285,7 @@ def build_roster(memes):
     return "\n".join(lines)
 
 
-def run_model(model="claude-haiku-4-5-20251001"):
+def run_model(model=DEFAULT_MODEL):
     try:
         import anthropic
     except ImportError:
@@ -318,7 +338,7 @@ def run_model(model="claude-haiku-4-5-20251001"):
 # ---------------------------------------------------------------------------
 
 
-def run_anti(model="claude-haiku-4-5-20251001"):
+def run_anti(model=DEFAULT_MODEL):
     try:
         import anthropic
     except ImportError:
@@ -361,7 +381,7 @@ def run_anti(model="claude-haiku-4-5-20251001"):
 # ---------------------------------------------------------------------------
 
 
-def run_discrimination(model="claude-haiku-4-5-20251001"):
+def run_discrimination(model=DEFAULT_MODEL):
     try:
         import anthropic
     except ImportError:
@@ -423,7 +443,7 @@ Candidate 2: {b}"""
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
-    model_arg = sys.argv[2] if len(sys.argv) > 2 else "claude-haiku-4-5-20251001"
+    model_arg = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_MODEL
     if mode == "baseline":
         run_baseline()
     elif mode == "model":
