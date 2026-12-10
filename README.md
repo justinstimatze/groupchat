@@ -101,13 +101,17 @@ We constructed a 53-situation benchmark with three evaluation modes:
 | Anti-drop | 15 | Given a situation, output NONE (should not drop) |
 | Discrimination | 8 | Given two near-miss candidates, pick the correct one (subset of drop cases) |
 
-**Table 1. Benchmark results** *(model figures from a prior eval run; keyword baseline freshly measured).*
+**Table 1. Benchmark results.** The first block is a prior eval run on an earlier roster. The second block was re-run on 2026-11-30 against the current roster, so only rows within a block compare.
 
 | System | Drop P@1 | Drop P@1 (adj.) | Anti-drop FP rate | Disc. accuracy |
 |---|---|---|---|---|
 | Keyword baseline (BM25-style) | 29% | — | — | — |
-| claude-haiku-4-5 | **70%** | **78%** | **0%** | **90%** |
-| claude-sonnet-4-6 | 60% | 65% | 0% | n/a |
+| claude-haiku-4-5 *(prior run)* | **70%** | **78%** | **0%** | **90%** |
+| claude-sonnet-4-6 *(prior run)* | 60% | 65% | 0% | n/a |
+| claude-haiku-4-5 *(2026-11-30)* | 47% | 53% | 0% | n/a |
+| claude-haiku-5-5 *(2026-11-30, two runs)* | 39–45% | 39–45% | 0% | 75–100% |
+
+On the current roster, Haiku 5.5 lands within one to three drop cases of Haiku 4.5. With 38 cases, that gap is the same size as the spread between two Haiku 5.5 runs, and Haiku 5.5 costs a tenth as much. Most Haiku 5.5 misses are abstentions (`none`), not wrong picks. The current API version rejects `temperature`, so runs are no longer pinned to temperature 0.
 
 The keyword baseline uses tf-idf over `deploy_when`, `situations`, and `affect` fields. Model-native selection sends the full annotated roster to the model in a zero-shot prompt with NONE examples and CRITICAL RULES guidance.
 
