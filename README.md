@@ -1,6 +1,6 @@
 # Ambient Meme Deployment via Large Language Model: A Proactive Contextual Humor Injection System for Terminal Environments
 
-**Abstract.** We present *groupchat*, an ambient meme deployment system that enables a large language model to drop contextually appropriate reaction memes — rendered as braille ASCII art — into a developer terminal *without being asked*. Prior art (Dank Memer, GIF-reply bots, custom slash commands) treats selection as a retrieval problem and requires a user trigger. To our knowledge, this is the first system to formalize proactive meme deployment as an explicit behavioral policy — specifying structured `deploy_when` / `too_much_if` conditions, humor-theoretic mechanism annotations, and adaptive cooldown state — rather than treating selection as a pure ranking problem with no when-to-fire gate. We describe the annotation schema, rendering pipeline, adaptive cooldown mechanism, and a 53-situation evaluation benchmark. Model-native selection (claude-haiku-4-5) achieves 70% P@1 strict / 78% adjusted on a curated drop corpus, 0% false positive rate on anti-drop cases, and 90% accuracy on forced-choice discrimination pairs (prior eval configuration) — compared to 29% P@1 for a keyword baseline. We release the full database of 66 annotated memes, the evaluation suite, and the MCP server implementation.
+**Abstract.** We present *groupchat*, an ambient meme deployment system that enables a large language model to drop contextually appropriate reaction memes — rendered as braille ASCII art — into a developer terminal *without being asked*. Prior art (Dank Memer, GIF-reply bots, custom slash commands) treats selection as a retrieval problem and requires a user trigger. To our knowledge, this is the first system to formalize proactive meme deployment as an explicit behavioral policy — specifying structured `deploy_when` / `too_much_if` conditions, humor-theoretic mechanism annotations, and adaptive cooldown state — rather than treating selection as a pure ranking problem with no when-to-fire gate. We describe the annotation schema, rendering pipeline, adaptive cooldown mechanism, and a 53-situation evaluation benchmark. On the current roster, model-native selection picks the annotated meme first in 47% of drop cases with claude-haiku-4-5 and 39–45% with claude-haiku-5-5, with a 0% false positive rate on anti-drop cases for both (re-run 2026-11-30). An earlier roster scored higher (70%, against 29% for a keyword baseline); the baseline has not been re-run since. We release the full database of 66 annotated memes, the evaluation suite, and the MCP server implementation.
 
 ![demo](assets/demo.png)
 
@@ -20,7 +20,7 @@ We address this gap by framing ambient meme deployment as a proactive agent beha
 2. An adaptive cooldown mechanism θ(t) = e^(−λt) that persists drop history to disk and self-moderates deployment frequency
 3. A 53-situation evaluation benchmark with drop, anti-drop, and discrimination splits
 4. An MCP server implementation exposing `drop_meme`, `meme_info`, and `list_memes` tools to Claude Code
-5. Empirical evidence that model-native selection over an annotated roster outperforms keyword retrieval by 41 P@1 percentage points
+5. Evidence that model-native selection over an annotated roster beats keyword retrieval: 70% against 29% P@1 on an earlier roster, not yet repeated on the current one
 
 ---
 
@@ -53,11 +53,11 @@ The repository ships no meme images. GIFs are cached locally to `~/.cache/groupc
 
 ### 3.2 MCP Tool Design
 
-Three tools are exposed via FastMCP:
+Three tools are exposed via `MCPServer`:
 
 - **`drop_meme(name)`** — dispatches the background render, records the drop timestamp, returns cooldown state. The model uses the cooldown signal to self-assess deployment frequency.
 - **`meme_info(name)`** — returns full edge-case metadata for a single meme (~100 tokens). Called before `drop_meme` when the fit is uncertain.
-- **`list_memes()`** — dumps the full roster (~3k tokens). Last resort; the roster is already in `CLAUDE.md`.
+- **`list_memes()`** — dumps the full roster (~3k tokens). For when the model cannot place a name.
 
 ### 3.3 Adaptive Cooldown
 
@@ -131,7 +131,7 @@ We report our limitations with the same precision we used to measure them, which
 
 **Freshness death spiral, with a retro revival lobe.** KYM-confirmed = already normie. The static database skews toward the museum. Ward (2026) [9] models meme attention as a fad cycle; the system now implements a lightweight version of this for selection: `somewhat dated` memes require a 3σ fit, `new` memes deploy freely. What Ward's model does not capture — and which we have not validated empirically — is the subsequent revival lobe: memes old enough to have crossed the cringe valley become deployable again as ironic nostalgia (the oldness is the joke). We label this state `retro` and reclassify accordingly (`dr-evil-air-quotes` 2002, `grumpy-cat` 2013, `shut-up-and-take-my-money` 2011). The contemporaneous "Great Meme Reset" movement (January 2026, TikTok) — a community push to restore 2010s-era meme formats — is consistent with this model. The U-curve hypothesis is gut-check theory compatible with broader fashion cycle literature; it has not been tested against deployment data.
 
-**Uncanny valley.** The 22% of drop cases we miss are not random failures. Examination of the miss distribution reveals two clusters: (1) cases where the correct meme requires subcultural knowledge not captured in `deploy_when`, and (2) cases where the correct meme is `somewhat dated` or `retro` and the model correctly abstains based on NONE guidance. We consider the second cluster a feature.
+**Uncanny valley.** On the earlier roster, the 22% of drop cases we missed were not random failures. The misses fell into two clusters: (1) cases where the correct meme requires subcultural knowledge not captured in `deploy_when`, and (2) cases where the correct meme is `somewhat dated` or `retro` and the model correctly abstains based on NONE guidance. We consider the second cluster a feature.
 
 **Caption memes excluded.** Templates requiring text overlays are not supported — the system uses pre-baked static frames only. We state this explicitly because every related system also excludes this and pretends not to notice.
 
@@ -153,7 +153,7 @@ cd groupchat
 ./meme --install
 ```
 
-`--install` resolves `meme_server.py`'s pinned `uv` environment, then registers the MCP server globally pointed directly at that interpreter (`claude mcp add meme -s user -- <resolved-python> meme_server.py`) — skipping a `uv run` wrapper process on every session — and appends the meme guidance block to `~/.claude/CLAUDE.md` so the roster is in context for every project. Idempotent — safe to re-run after updates (a `mcp` pin bump included, since the interpreter path is re-resolved each run, not hardcoded), and always registers fresh rather than skipping if a stale registration already exists. Restart Claude Code to activate.
+`--install` resolves `meme_server.py`'s pinned `uv` environment, then registers the MCP server globally pointed directly at that interpreter (`claude mcp add meme -s user -- <resolved-python> meme_server.py`) — skipping a `uv run` wrapper process on every session. It writes nothing to `CLAUDE.md`: the prompt to look for a moment is in the server's own MCP instructions, and the criteria are in the tool descriptions. If version 0.2.0 or earlier left a guidance block in `~/.claude/CLAUDE.md`, installing again removes it. Idempotent — safe to re-run after updates (a `mcp` pin bump included, since the interpreter path is re-resolved each run, not hardcoded), and always registers fresh rather than skipping if a stale registration already exists. Restart Claude Code to activate.
 
 Requires [`uv`](https://docs.astral.sh/uv/). `meme_server.py` declares its own `mcp` dependency via a PEP 723 inline script block, so `uv run` resolves it automatically — no separate `pip install` step, and no `--with` flag on the launcher to fall out of sync with the pin.
 

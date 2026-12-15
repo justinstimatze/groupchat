@@ -53,7 +53,19 @@ GIF_CACHE = Path.home() / ".cache" / "groupchat" / "memes"
 DROPS_FILE = Path.home() / ".cache" / "groupchat" / "drops.json"
 LOG_FILE = Path.home() / ".cache" / "groupchat" / "meme.log"
 
-mcp = MCPServer("meme")
+# Sent to the client when the server connects, so the proactive half of the
+# behaviour arrives with the server and leaves with it. `meme --install` used to
+# write this into the user's global CLAUDE.md. What makes a good drop lives in
+# the drop_meme description, read at the moment of choosing.
+_INSTRUCTIONS = (
+    "groupchat drops reaction memes into the user's terminal without being asked. "
+    "When you finish a response, consider whether the moment fits a meme template "
+    "precisely. Most moments do not, and staying quiet is the normal outcome. When "
+    "one does, call drop_meme(name); you know most of these templates by name. To "
+    "add one the user shares, run `meme --add <url>`, which is interactive."
+)
+
+mcp = MCPServer("meme", instructions=_INSTRUCTIONS)
 
 # Linux prctl option: deliver a signal to this process when its parent dies.
 _PR_SET_PDEATHSIG = 1

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- `meme --install` no longer writes to `~/.claude/CLAUDE.md`. The prompt to look for a moment now ships as the server's MCP instructions, and no longer calls the check required. Installing or uninstalling removes the block that 0.2.0 and earlier wrote.
+- The README leads with the benchmark run on the current roster (47% P@1 for claude-haiku-4-5, 2026-11-30) instead of the 70% from an earlier roster.
+
 ## [0.2.0] - 2026-09-12
 
 ### Fixed

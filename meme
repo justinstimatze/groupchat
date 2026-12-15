@@ -13,8 +13,8 @@ meme --preview-braille [name]  — preview baked braille inline in terminal
 meme --bake <name>             — pre-render braille to frames/<name>.braille (requires chafa)
 meme --bake-all [--force]      — bake all memes; --force overwrites existing braille
 meme --crop <name> <WxH+X+Y>  — crop source frame and re-bake its braille
-meme --install                 — register MCP server globally + append guidance to ~/.claude/CLAUDE.md
-meme --uninstall               — remove MCP server registration + remove guidance block from ~/.claude/CLAUDE.md
+meme --install                 — register MCP server globally
+meme --uninstall               — remove MCP server registration
 
 Renders via chafa directly to /dev/tty — invisible to Claude's context.
 DB: memes.json in the same directory as this script.
@@ -659,8 +659,26 @@ _INSTALL_MARKER_BEGIN = "<!-- BEGIN meme-server-guidance -->"
 _INSTALL_MARKER_END = "<!-- END meme-server-guidance -->"
 
 
+def _remove_guidance_block(path: Path) -> bool:
+    """Delete the marked block from path, leaving the rest as it was. True if one was removed."""
+    if not path.exists():
+        return False
+    text = path.read_text()
+    start = text.find(_INSTALL_MARKER_BEGIN)
+    end = text.find(_INSTALL_MARKER_END, start) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return False
+    before = text[:start].rstrip("\n")
+    after = text[end + len(_INSTALL_MARKER_END) :].lstrip("\n")
+    if before and after:
+        path.write_text(f"{before}\n\n{after}")
+    else:
+        path.write_text(f"{before}\n" if before else after)
+    return True
+
+
 def cmd_install():
-    """Register MCP server globally and append meme guidance to ~/.claude/CLAUDE.md."""
+    """Register the MCP server globally. Writes nothing to CLAUDE.md."""
     server_path = (Path(__file__).parent / "meme_server.py").resolve()
     global_claude_md = Path.home() / ".claude" / "CLAUDE.md"
 
@@ -739,36 +757,16 @@ def cmd_install():
             print(f"⚠️  MCP registration failed: {msg}", file=sys.stderr)
             print(f"   Run manually: claude mcp add meme -s user -- {python_path} {server_path}")
 
-    # 2. Append meme guidance block to ~/.claude/CLAUDE.md (idempotent)
-    source_md = Path(__file__).parent / "CLAUDE.md"
-    if not source_md.exists():
-        print("⚠️  CLAUDE.md not found — skipping guidance install.", file=sys.stderr)
-        return
-
-    guidance = source_md.read_text()
-    block = f"{_INSTALL_MARKER_BEGIN}\n{guidance.strip()}\n{_INSTALL_MARKER_END}\n"
-
-    global_claude_md.parent.mkdir(parents=True, exist_ok=True)
-    existing = global_claude_md.read_text() if global_claude_md.exists() else ""
-
-    if _INSTALL_MARKER_BEGIN in existing:
-        # Replace existing block
-        start = existing.index(_INSTALL_MARKER_BEGIN)
-        end = existing.index(_INSTALL_MARKER_END) + len(_INSTALL_MARKER_END)
-        updated = existing[:start] + block + existing[end:].lstrip("\n")
-        global_claude_md.write_text(updated)
-        print(f"✓ Guidance updated in {global_claude_md}")
-    else:
-        sep = "\n\n" if existing and not existing.endswith("\n\n") else ""
-        with open(global_claude_md, "a") as f:
-            f.write(f"{sep}{block}")
-        print(f"✓ Guidance appended to {global_claude_md}")
+    # 2. Versions up to 0.2.0 wrote a guidance block into ~/.claude/CLAUDE.md.
+    #    The server's own instructions carry it now, so clear any old block.
+    if _remove_guidance_block(global_claude_md):
+        print(f"✓ Removed the guidance block an older version left in {global_claude_md}")
 
     print("\nDone. Restart Claude Code (or open a new session) to activate.")
 
 
 def cmd_uninstall():
-    """Remove MCP server registration and guidance block from ~/.claude/CLAUDE.md."""
+    """Remove the MCP registration, and the CLAUDE.md block older versions wrote."""
     # Remove MCP server
     if shutil.which("claude"):
         result = subprocess.run(
@@ -784,20 +782,10 @@ def cmd_uninstall():
         else:
             print(f"⚠️  MCP removal: {msg}", file=sys.stderr)
 
-    # Remove guidance block from ~/.claude/CLAUDE.md
+    # Versions up to 0.2.0 also wrote to the global CLAUDE.md.
     global_claude_md = Path.home() / ".claude" / "CLAUDE.md"
-    if not global_claude_md.exists():
-        print("✓ ~/.claude/CLAUDE.md not found (nothing to remove)")
-        return
-    existing = global_claude_md.read_text()
-    if _INSTALL_MARKER_BEGIN not in existing:
-        print("✓ Guidance block not found in ~/.claude/CLAUDE.md (nothing to remove)")
-        return
-    start = existing.index(_INSTALL_MARKER_BEGIN)
-    end = existing.index(_INSTALL_MARKER_END) + len(_INSTALL_MARKER_END)
-    updated = existing[:start].rstrip("\n") + existing[end:]
-    global_claude_md.write_text(updated.lstrip("\n") if not existing[:start].strip() else updated)
-    print(f"✓ Guidance block removed from {global_claude_md}")
+    if _remove_guidance_block(global_claude_md):
+        print(f"✓ Guidance block removed from {global_claude_md}")
     print("\nDone. Restart Claude Code to deactivate.")
 
 

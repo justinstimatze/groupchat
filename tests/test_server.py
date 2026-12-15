@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for meme_server machinery (cooldown, meme_info, fuzzy lookup)."""
 
+import importlib.machinery
+import importlib.util
 import json
 import sys
+import tempfile
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -247,6 +250,59 @@ def test_parent_death_signal_calls_prctl_on_linux():
     print("  PASS  parent-death guard calls prctl(PR_SET_PDEATHSIG, SIGTERM) on Linux")
 
 
+# ── install ───────────────────────────────────────────────────────────────────
+
+
+def _load_cli():
+    path = str(Path(__file__).parent.parent / "meme")
+    loader = importlib.machinery.SourceFileLoader("meme_cli", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("meme_cli", loader))
+    loader.exec_module(module)
+    return module
+
+
+def _install_into(home: Path):
+    """Run the installer against a throwaway home, with uv and claude absent."""
+    cli = _load_cli()
+    with (
+        patch.object(cli.Path, "home", return_value=home),
+        patch.object(cli.shutil, "which", return_value=None),
+    ):
+        cli.cmd_install()
+
+
+def test_server_instructions_name_the_tool():
+    assert "drop_meme" in (meme_server.mcp.instructions or "")
+
+
+def test_install_creates_no_claude_md():
+    with tempfile.TemporaryDirectory() as d:
+        _install_into(Path(d))
+        assert not (Path(d) / ".claude" / "CLAUDE.md").exists()
+
+
+def test_install_clears_block_from_older_version():
+    with tempfile.TemporaryDirectory() as d:
+        md = Path(d) / ".claude" / "CLAUDE.md"
+        md.parent.mkdir()
+        md.write_text(
+            "# Mine\n\n<!-- BEGIN meme-server-guidance -->\nold\n"
+            "<!-- END meme-server-guidance -->\n\n## Also mine\n"
+        )
+        _install_into(Path(d))
+        assert md.read_text() == "# Mine\n\n## Also mine\n"
+
+
+def test_remove_block_leaves_unclosed_block_alone():
+    cli = _load_cli()
+    with tempfile.TemporaryDirectory() as d:
+        md = Path(d) / "CLAUDE.md"
+        text = "<!-- BEGIN meme-server-guidance -->\nno end marker\n"
+        md.write_text(text)
+        assert not cli._remove_guidance_block(md)
+        assert md.read_text() == text
+
+
 if __name__ == "__main__":
     tests = [
         test_cooldown_clear_when_no_drops,
@@ -269,6 +325,10 @@ if __name__ == "__main__":
         test_find_exact_over_fuzzy,
         test_parent_death_signal_noop_off_linux,
         test_parent_death_signal_calls_prctl_on_linux,
+        test_server_instructions_name_the_tool,
+        test_install_creates_no_claude_md,
+        test_install_clears_block_from_older_version,
+        test_remove_block_leaves_unclosed_block_alone,
     ]
 
     passed = failed = 0
