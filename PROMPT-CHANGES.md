@@ -4,6 +4,17 @@ A log of edits to what groupchat puts into a Claude session's context, separate
 from CHANGELOG.md, which tracks the tool. Each entry records what moved, why,
 and what it cost or saved per turn.
 
+## 2026-12-14 — guidance moved from the global CLAUDE.md into the server's instructions
+
+`meme --install` used to copy this repo's `CLAUDE.md` into `~/.claude/CLAUDE.md`.
+That text stayed in every session's context after the server was unregistered by
+hand, and it called the scan "a required post-response check". It now ships as
+`_INSTRUCTIONS` in `meme_server.py`, so it is present only while the server is
+connected, and it says that staying quiet is the normal outcome. The cooldown and
+deploy criteria were already in the `drop_meme` description and did not change.
+
+Drop frequency under the softer wording has not been measured.
+
 ## 2026-07-25 — roster and selection guidance moved out of CLAUDE.md into the tools
 
 `CLAUDE.md` went from 11,802 bytes to 1,245. Because `meme --install` copies

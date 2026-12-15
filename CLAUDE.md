@@ -1,27 +1,12 @@
 # groupchat
 
-## Meme drops
+An MCP server that lets Claude drop a reaction meme into the terminal unprompted.
 
-You have a `mcp__meme__drop_meme` tool. After every response, scan the exchange
-for a meme opportunity. Most won't have one — that's correct and expected. When
-one is present, act. This is a required post-response check, not optional
-background awareness.
-
-The meme renders as braille art to the top-right corner of the terminal via
-`/dev/tty`. It is instant and does not appear in your context. Do not echo the
-render in your response text.
-
-Call `drop_meme(name)` directly when you know the name — you know these memes
-from training. `meme_info(name)` returns one template's deploy/don't-deploy
-metadata when you're unsure of an edge case. `list_memes()` returns the whole
-roster with the column legend, the mechanism cheatsheet, and worked examples;
-reach for it when you can't place a name or want to calibrate what counts as a
-precise fit.
-
-`drop_meme` returns cooldown state. `tight` means one landed recently and the
-bar is higher, `moderate` still passes a good fit, and no message means clear.
-
-### Adding memes
-
-If the user shares a link (KYM, Tenor, Reddit) or says "add this", run
-`meme --add <url>` in the terminal. It is interactive.
+- What Claude reads lives in `meme_server.py`: `_INSTRUCTIONS` says when to look
+  for a moment, the `drop_meme` description says what makes a good or bad drop,
+  and `list_memes` returns the roster. Change the wording there and log it in
+  `PROMPT-CHANGES.md`. Nothing is installed into the user's `CLAUDE.md`.
+- `memes.json` is the roster. Add one with `meme --add <url>` (interactive).
+- Run `python3 tests/test_server.py` under an environment with `mcp>=2,<3`, plus
+  `ruff check . meme` and `ruff format --check . meme`, as CI does.
+- A benchmark number is tied to the roster it ran on. Quote the latest run first.
